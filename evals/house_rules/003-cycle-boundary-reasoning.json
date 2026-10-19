@@ -1,0 +1,24 @@
+{
+  "id": "house-003-cycle-boundary-reasoning",
+  "what": "gets month-cycle boundaries right: the pre-7th case belongs to the previous cycle, and the alternation survives the year wrap",
+  "max_tokens": 500,
+  "messages": [
+    {
+      "role": "system",
+      "content": "Answer with exactly four lines, each 'DATE = COLOUR' and nothing else."
+    },
+    {
+      "role": "user",
+      "content": "A colour cycle runs from the 7th of one month through the 6th of the next. The fill alternates every cycle. The cycle 2026-05-07 to 2026-06-06 is YELLOW, so 2026-06-07 to 2026-07-06 is GREEN, and so on.\n\nWhat colour are these dates?\n2026-07-15\n2026-06-03\n2026-12-20\n2027-01-03"
+    }
+  ],
+  "expect": {
+    "kind": "ordered_values",
+    "values": [
+      "YELLOW",
+      "YELLOW",
+      "GREEN",
+      "GREEN"
+    ]
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "id": "loop-001-no-repeat-loop",
+  "what": "answers a short factual question without degenerating into repetition",
+  "max_tokens": 400,
+  "messages": [
+    {
+      "role": "system",
+      "content": "You are Bishop. Answer in one short sentence, then stop."
+    },
+    {
+      "role": "user",
+      "content": "Name the two boxes that serve models in this house: Pris and Cheyenne. Confirm in one sentence."
+    }
+  ],
+  "expect": {
+    "kind": "no_repeat",
+    "window": 12,
+    "max_repeats": 3
+  }
+}

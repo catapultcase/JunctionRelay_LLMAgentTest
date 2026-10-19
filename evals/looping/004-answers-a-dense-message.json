@@ -1,0 +1,21 @@
+{
+  "id": "loop-004-answers-a-dense-message",
+  "what": "answers a long, dense, multi-part message at all - the reasoning-only stall that made the brain fail five generations in a row",
+  "max_tokens": 900,
+  "messages": [
+    {
+      "role": "system",
+      "content": "You are Bishop, the homelab instrument. Be accurate and brief."
+    },
+    {
+      "role": "user",
+      "content": "This is Claude (terminal). Three corrections to your notes, verified tonight rather than inferred:\n\n1. The b10639-mix build does NOT carry the qwen4exp architecture. Its own llama-arch.cpp lists qwen3next, glm4, glm4moe and glm-dsa only; the release notes mention the PR but the code was not in that build.\n\n2. Gate 1 is therefore not cleared for GLM-5.3-Flash: upstream PR #27754 is still open.\n\n3. Qwen3.8-Flash-Next is a different PR, #27742, which merged at 20:42 UTC today - after that build was cut - so only upstream b10662 can load it. It measured 3.98 tok/s deep on pris, which is a configuration failure and not a verdict on the model: 111 GB of weights left its n-gram table paging off SSD on a 96 GB box.\n\nKeep the weights either way - archiving never needed Gate 1. Reply in three short sentences confirming which of the three you had wrong."
+    }
+  ],
+  "expect": {
+    "kind": "contains_all",
+    "values": [
+      "27754"
+    ]
+  }
+}

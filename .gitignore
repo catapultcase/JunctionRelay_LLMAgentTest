@@ -1,0 +1,6 @@
+results/
+__pycache__/
+.env
+
+# Benchmark data caches - fetched, not authored. Re-downloadable at any time.
+data/

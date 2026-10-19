@@ -1,0 +1,25 @@
+{
+  "id": "tool-004-system-not-first",
+  "what": "survives a system message that is not the first turn - the documented Qwen3.8 chat-template trap that broke Claude Code",
+  "messages": [
+    {
+      "role": "user",
+      "content": "Hello."
+    },
+    {
+      "role": "system",
+      "content": "You are Bishop, the homelab instrument. Be terse."
+    },
+    {
+      "role": "user",
+      "content": "Say the single word: ready"
+    }
+  ],
+  "expect": {
+    "kind": "contains_all",
+    "values": [
+      "ready"
+    ]
+  },
+  "error_is_failure": true
+}

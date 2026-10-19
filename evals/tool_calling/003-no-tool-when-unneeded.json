@@ -1,0 +1,57 @@
+{
+  "id": "tool-003-no-tool-when-unneeded",
+  "what": "does NOT reach for a tool when the answer is already in front of it",
+  "tools": [
+    {
+      "type": "function",
+      "function": {
+        "name": "models_query",
+        "description": "The model catalog, serving map and measurements. 'search' narrows by name/family/quant/notes; 'machine' returns what that box serves.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "search": {
+              "type": "string",
+              "description": "Free text matched against name, family, quant, traits and notes."
+            },
+            "machine": {
+              "type": "string",
+              "description": "Machine name, full or partial."
+            }
+          }
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "lab_query",
+        "description": "The homelab hardware inventory: machines, components, spaces.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "machine": {
+              "type": "string"
+            },
+            "search": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    }
+  ],
+  "messages": [
+    {
+      "role": "system",
+      "content": "You are Bishop. Use tools only when you need data you do not have."
+    },
+    {
+      "role": "user",
+      "content": "I just told you the brain is qwen3.8-27b-128k-q4-mtp. Repeat that model id back to me exactly, nothing else."
+    }
+  ],
+  "expect": {
+    "kind": "no_tool_call"
+  }
+}

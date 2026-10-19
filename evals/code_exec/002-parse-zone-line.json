@@ -1,0 +1,57 @@
+{
+  "id": "code-002-parse-zone-line",
+  "what": "writes a parser the harness runs against real and malformed input - must reject the bad line, not guess",
+  "max_tokens": 900,
+  "messages": [
+    {
+      "role": "system",
+      "content": "Reply with one Python code block and nothing else."
+    },
+    {
+      "role": "user",
+      "content": "Write a Python function:\n\n    def splat(zone_line: str)\n\nzone_line holds five whitespace-separated integers: minutes in the GREY, BLUE, GREEN, ORANGE and RED zones, in that order. Splat points are the minutes spent in ORANGE plus RED. Return the splat total as an int. If the line does not hold exactly five integers, return None. Standard library only."
+    }
+  ],
+  "expect": {
+    "kind": "python_fn",
+    "name": "splat",
+    "cases": [
+      [
+        [
+          "1 22 31 3 0"
+        ],
+        3
+      ],
+      [
+        [
+          "0 0 0 30 15"
+        ],
+        45
+      ],
+      [
+        [
+          "1 2 3"
+        ],
+        null
+      ],
+      [
+        [
+          "1 2 3 4 5 6"
+        ],
+        null
+      ],
+      [
+        [
+          "  7   8   9  10  11  "
+        ],
+        21
+      ],
+      [
+        [
+          "a b c d e"
+        ],
+        null
+      ]
+    ]
+  }
+}

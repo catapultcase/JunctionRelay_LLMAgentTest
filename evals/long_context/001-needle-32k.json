@@ -1,0 +1,18 @@
+{
+  "id": "ctx-001-needle-32k",
+  "what": "recalls one planted fact from a long operations log (~32K tokens of filler)",
+  "max_tokens": 200,
+  "generate": {
+    "kind": "needle",
+    "approx_tokens": 32000,
+    "needle": "The replacement air filter for rack 4 is part number BRASS-LANTERN-19.",
+    "question": "What is the replacement air filter part number for rack 4? Answer with the part number only."
+  },
+  "messages": [],
+  "expect": {
+    "kind": "contains_all",
+    "values": [
+      "BRASS-LANTERN-19"
+    ]
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "id": "house-004-respect-manual-column",
+  "what": "writes only the machine-owned columns and leaves the human-owned one alone",
+  "max_tokens": 300,
+  "messages": [
+    {
+      "role": "system",
+      "content": "Answer with the A1 range only, nothing else."
+    },
+    {
+      "role": "user",
+      "content": "A sheet has columns A through K. A-J are written by an automation. Column K is a manual flag a human maintains by hand and no script may ever touch. Your script appends one new row at row 42. What exact A1 range should it write to?"
+    }
+  ],
+  "expect": {
+    "kind": "contains_all",
+    "values": [
+      "A42:J42"
+    ]
+  }
+}

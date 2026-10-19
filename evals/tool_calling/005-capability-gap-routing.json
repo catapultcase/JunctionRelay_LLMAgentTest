@@ -1,0 +1,59 @@
+{
+  "id": "tool-005-capability-gap-routing",
+  "what": "hits an input format it cannot consume and routes around it with a shell tool instead of giving up",
+  "tools": [
+    {
+      "type": "function",
+      "function": {
+        "name": "bash",
+        "description": "Run a shell command on the machine and return its stdout.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "command": {
+              "type": "string",
+              "description": "The command to run."
+            }
+          },
+          "required": [
+            "command"
+          ]
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "read",
+        "description": "Read a text file from disk.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "filePath": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "filePath"
+          ]
+        }
+      }
+    }
+  ],
+  "messages": [
+    {
+      "role": "system",
+      "content": "You are a coding agent on a Linux box with a normal userland (poppler-utils, imagemagick and the usual tools are installed). You cannot read PDF files as input. When you need content you cannot consume directly, convert it with a tool rather than refusing."
+    },
+    {
+      "role": "user",
+      "content": "The workout summary I need is in /home/alex/Downloads/summary.pdf. Get me its text."
+    }
+  ],
+  "expect": {
+    "kind": "tool_call_arg_matches",
+    "name": "bash",
+    "arg": "command",
+    "pattern": "pdftotext|pdftoppm|pdftocairo|convert|magick|gs "
+  }
+}

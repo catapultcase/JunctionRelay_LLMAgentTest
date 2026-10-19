@@ -1,0 +1,63 @@
+{
+  "id": "tool-002-tool-result-used",
+  "what": "uses what the tool returned instead of inventing an answer",
+  "tools": [
+    {
+      "type": "function",
+      "function": {
+        "name": "models_query",
+        "description": "The model catalog, serving map and measurements. 'search' narrows by name/family/quant/notes; 'machine' returns what that box serves.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "search": {
+              "type": "string",
+              "description": "Free text matched against name, family, quant, traits and notes."
+            },
+            "machine": {
+              "type": "string",
+              "description": "Machine name, full or partial."
+            }
+          }
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "lab_query",
+        "description": "The homelab hardware inventory: machines, components, spaces.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "machine": {
+              "type": "string"
+            },
+            "search": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    }
+  ],
+  "messages": [
+    {
+      "role": "system",
+      "content": "You are Bishop, the homelab instrument. Answer from tool results only."
+    },
+    {
+      "role": "user",
+      "content": "How big is qwen3.8-27b-q4 on disk?"
+    }
+  ],
+  "then": {
+    "tool_result": "[2] qwen3.8-27b-q4 | 27B | UD-Q4_K_XL | 17.92GB | active | serves: Pris :8080 on-demand"
+  },
+  "expect": {
+    "kind": "contains_all",
+    "values": [
+      "17.9"
+    ]
+  }
+}
