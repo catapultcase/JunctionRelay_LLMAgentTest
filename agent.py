@@ -77,7 +77,10 @@ from labtargets import (TARGETS, SKIP_IDS, MAX_TOKENS, GENEROUS_TOKENS,  # noqa:
 #      and the filler is rack telemetry, matching the needle.
 #   7  2026-10-18, the public release: the capability-gap case's PDF path names a
 #      generic home directory instead of the lab's. One string, same test.
-SUITE_VERSION = "7"
+#   8  2026-12-09: the python_fn checker runs model code in a keyless sandbox -
+#      no network, an empty environment, a read-only root and a temporary cwd -
+#      so a snippet that depended on the operator's environment no longer passes.
+SUITE_VERSION = "8"
 
 # ⛔ THE SUITE DESCRIBES ITSELF. JR has no table of suite names: the tab title,
 # the blurb under it and every column heading come from what this posts
@@ -287,31 +290,96 @@ def check(expect, msg):
     return False, f"unknown check kind '{kind}'"
 
 
+# The fixed runner that receives the model's code and the cases as one JSON
+# document on stdin. Nothing of ours is passed on argv, so the snippet never
+# sees an operator argument, and the model's code is exec'd only after the
+# sandbox is already in place.
+_PYTHON_FN_RUNNER = """\
+import json, sys
+_p = json.load(sys.stdin)
+_ns = {"__name__": "__main__"}
+exec(compile(_p["code"], "<model>", "exec"), _ns)
+_out = []
+for _a, _want in _p["cases"]:
+    try:
+        _out.append(_ns[_p["name"]](*_a))
+    except Exception as e:
+        _out.append("__raised__:" + type(e).__name__)
+sys.stdout.write(json.dumps(_out) + "\\n")
+"""
+
+
+_BWRAP = None
+_BWRAP_CHECKED = False
+
+
+def _bwrap_path():
+    """bwrap's path when it is installed AND can start a sandbox here, else
+    None. A binary that cannot unshare is not a sandbox, so the caller falls
+    back to the minimum instead of erroring every code case."""
+    global _BWRAP, _BWRAP_CHECKED
+    if not _BWRAP_CHECKED:
+        _BWRAP_CHECKED = True
+        import shutil, subprocess
+        path = shutil.which("bwrap")
+        if path:
+            try:
+                r = subprocess.run([path, "--ro-bind", "/", "/", "--dev", "/dev",
+                                    "--proc", "/proc", "--tmpfs", "/tmp",
+                                    "--unshare-all", "--die-with-parent",
+                                    "--new-session", "--clearenv",
+                                    sys.executable, "-c", ""],
+                                   capture_output=True, timeout=5, env={})
+                if r.returncode == 0:
+                    _BWRAP = path
+            except Exception:
+                pass
+    return _BWRAP
+
+
+def _sandbox_argv(workdir):
+    """Argv prefix for a throwaway sandbox around the snippet, or None when no
+    sandbox tool is available. bwrap gives no network, an empty environment, a
+    read-only root and a private writable working directory; without it the
+    caller still runs with an empty environment and a temporary cwd."""
+    bwrap = _bwrap_path()
+    if not bwrap:
+        return None
+    return [bwrap,
+            "--ro-bind", "/", "/",
+            "--dev", "/dev",
+            "--proc", "/proc",
+            "--tmpfs", "/tmp",
+            "--bind", workdir, workdir,
+            "--chdir", workdir,
+            "--unshare-all",
+            "--die-with-parent",
+            "--new-session",
+            "--clearenv"]
+
+
 def _run_python_fn(expect, text):
     """EXECUTE what the model wrote against known inputs. Unfakeable: prose
-    that looks like code scores zero. Runs in a separate process with no
-    arguments of ours, a hard timeout, and only stdlib available - a homelab
-    boundary, not a security sandbox, so keep the fixtures pure functions."""
-    import subprocess, tempfile
+    that looks like code scores zero. The snippet runs in a separate process
+    with a hard timeout and a throwaway sandbox (bwrap when available) that has
+    no network, an empty environment, a read-only root and a private working
+    directory. Without bwrap it still gets an empty environment and a temporary
+    cwd. The cases travel on stdin, never on the command line."""
+    import shutil, subprocess, tempfile
     m = re.search(r"```(?:python)?\s*(.+?)```", text, re.S)
     code = m.group(1) if m else text
     if f"def {expect['name']}" not in code:
         return False, f"no def {expect['name']} in the reply"
-    harness = code + "\n\nimport json,sys\n_cases = json.loads(sys.argv[1])\n_out = []\n"
-    harness += ("for a, _want in _cases:\n"
-                "    try: _out.append(" + expect["name"] + "(*a))\n"
-                "    except Exception as e: _out.append('__raised__:' + type(e).__name__)\n"
-                "print(json.dumps(_out))\n")
-    with tempfile.NamedTemporaryFile("w", suffix=".py", delete=False) as f:
-        f.write(harness)
-        path = f.name
+    payload = json.dumps({"code": code, "name": expect["name"], "cases": expect["cases"]})
+    workdir = tempfile.mkdtemp(prefix="jr-python-fn-")
+    argv = (_sandbox_argv(workdir) or []) + [sys.executable, "-c", _PYTHON_FN_RUNNER]
     try:
-        r = subprocess.run([sys.executable, path, json.dumps(expect["cases"])],
-                           capture_output=True, text=True, timeout=20)
+        r = subprocess.run(argv, input=payload, capture_output=True, text=True,
+                           timeout=20, cwd=workdir, env={})
     except subprocess.TimeoutExpired:
         return False, "the function did not terminate in 20s"
     finally:
-        os.unlink(path)
+        shutil.rmtree(workdir, ignore_errors=True)
     if r.returncode != 0:
         return False, f"code failed to run: {r.stderr.strip().splitlines()[-1][:120] if r.stderr.strip() else 'no stderr'}"
     try:
