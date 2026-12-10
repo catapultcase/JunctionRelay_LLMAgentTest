@@ -78,8 +78,11 @@ from labtargets import (TARGETS, SKIP_IDS, MAX_TOKENS, GENEROUS_TOKENS,  # noqa:
 #   7  2026-10-18, the public release: the capability-gap case's PDF path names a
 #      generic home directory instead of the lab's. One string, same test.
 #   8  2026-12-09: the python_fn checker runs model code in a keyless sandbox -
-#      no network, an empty environment, a read-only root and a temporary cwd -
-#      so a snippet that depended on the operator's environment no longer passes.
+#      no network, an empty environment, read-only system paths, home
+#      directories hidden and a temporary cwd - and there is NO unsandboxed
+#      fallback: without a working sandbox the case is ERROR and the code is
+#      never run, so a snippet that depended on the operator's environment no
+#      longer passes, and nothing of the host is readable from inside.
 SUITE_VERSION = "8"
 
 # ⛔ THE SUITE DESCRIBES ITSELF. JR has no table of suite names: the tab title,
@@ -313,58 +316,102 @@ _BWRAP = None
 _BWRAP_CHECKED = False
 
 
+class SandboxUnavailable(Exception):
+    """No working sandbox on this host. python_fn cases are reported as ERROR
+    and the model's code is never run - there is no unsandboxed fallback."""
+
+
 def _bwrap_path():
     """bwrap's path when it is installed AND can start a sandbox here, else
-    None. A binary that cannot unshare is not a sandbox, so the caller falls
-    back to the minimum instead of erroring every code case."""
+    None. The probe runs the exact argv _sandbox_argv builds - the real
+    minimal sandbox, not a wider one - so it proves the sandbox the snippet
+    will actually run in starts. A binary that cannot unshare is not a
+    sandbox, and there is no fallback: the caller reports SandboxUnavailable
+    instead of running the model's code unsandboxed."""
     global _BWRAP, _BWRAP_CHECKED
     if not _BWRAP_CHECKED:
         _BWRAP_CHECKED = True
-        import shutil, subprocess
+        import shutil, subprocess, tempfile
         path = shutil.which("bwrap")
         if path:
+            workdir = tempfile.mkdtemp(prefix="jr-python-fn-probe-")
             try:
-                r = subprocess.run([path, "--ro-bind", "/", "/", "--dev", "/dev",
-                                    "--proc", "/proc", "--tmpfs", "/tmp",
-                                    "--unshare-all", "--die-with-parent",
-                                    "--new-session", "--clearenv",
-                                    sys.executable, "-c", ""],
+                argv = _sandbox_argv(workdir, bwrap=path)
+                r = subprocess.run(argv + [sys.executable, "-c", ""],
                                    capture_output=True, timeout=5, env={})
                 if r.returncode == 0:
                     _BWRAP = path
             except Exception:
                 pass
+            finally:
+                shutil.rmtree(workdir, ignore_errors=True)
     return _BWRAP
 
 
-def _sandbox_argv(workdir):
+def _sandbox_argv(workdir, bwrap=None):
     """Argv prefix for a throwaway sandbox around the snippet, or None when no
-    sandbox tool is available. bwrap gives no network, an empty environment, a
-    read-only root and a private writable working directory; without it the
-    caller still runs with an empty environment and a temporary cwd."""
-    bwrap = _bwrap_path()
+    usable sandbox tool is available. The sandbox shows ONLY what Python needs
+    to run and nothing of the operator's: the system paths read-only (/usr and
+    friends, the loader files, localtime), the interpreter's own prefixes when
+    they sit outside /usr, /dev, /proc, a fresh /tmp and the private working
+    directory. No network, an empty environment, and no /, no home directory,
+    no /root, no repo - so a snippet cannot read the host's files and cannot
+    carry any of them back in its answer. There is NO fallback: when this
+    returns None, _run_python_fn raises SandboxUnavailable."""
+    if bwrap is None:
+        bwrap = _bwrap_path()
     if not bwrap:
         return None
-    return [bwrap,
-            "--ro-bind", "/", "/",
-            "--dev", "/dev",
-            "--proc", "/proc",
-            "--tmpfs", "/tmp",
-            "--bind", workdir, workdir,
-            "--chdir", workdir,
-            "--unshare-all",
-            "--die-with-parent",
-            "--new-session",
-            "--clearenv"]
+    argv = [bwrap]
+    for path in ("/usr", "/bin", "/sbin", "/lib", "/lib32", "/lib64",
+                 "/etc/alternatives", "/etc/ld.so.cache", "/etc/ld.so.conf",
+                 "/etc/ld.so.conf.d", "/etc/localtime"):
+        argv += ["--ro-bind-try", path, path]
+    prefixes = []
+    for prefix in (sys.prefix, sys.base_prefix, sys.exec_prefix,
+                   os.path.dirname(os.path.realpath(sys.executable))):
+        prefix = os.path.realpath(prefix)
+        if prefix == "/usr" or prefix.startswith("/usr/"):
+            continue                                    # already under /usr
+        if prefix not in prefixes:
+            prefixes.append(prefix)
+    for prefix in prefixes:
+        if (prefix == HERE or HERE.startswith(prefix + os.sep)
+                or prefix.startswith(HERE + os.sep)):
+            # The prefix IS the repository or touches it (an ancestor of HERE,
+            # or a venv inside it): bind only its bin/ and lib*/ subfolders,
+            # never the whole prefix, so HERE/.env stays invisible.
+            try:
+                subs = sorted(os.listdir(prefix))
+            except OSError:
+                subs = []
+            for sub in subs:
+                full = os.path.join(prefix, sub)
+                if os.path.isdir(full) and (sub == "bin" or sub.startswith("lib")):
+                    argv += ["--ro-bind", full, full]
+        else:
+            argv += ["--ro-bind", prefix, prefix]
+    argv += ["--dev", "/dev",
+             "--proc", "/proc",
+             "--tmpfs", "/tmp",
+             "--bind", workdir, workdir,
+             "--chdir", workdir,
+             "--unshare-all",
+             "--die-with-parent",
+             "--new-session",
+             "--clearenv"]
+    return argv
 
 
 def _run_python_fn(expect, text):
     """EXECUTE what the model wrote against known inputs. Unfakeable: prose
     that looks like code scores zero. The snippet runs in a separate process
-    with a hard timeout and a throwaway sandbox (bwrap when available) that has
-    no network, an empty environment, a read-only root and a private working
-    directory. Without bwrap it still gets an empty environment and a temporary
-    cwd. The cases travel on stdin, never on the command line."""
+    with a hard timeout inside the bwrap sandbox: no network, an empty
+    environment, read-only system paths and a private working directory - and
+    only system and interpreter paths are visible, no home directories and no
+    repo. There is NO unsandboxed fallback: when no working sandbox exists,
+    this raises SandboxUnavailable and the code is never run. The cases travel
+    on stdin, never on the command line."""
     import shutil, subprocess, tempfile
     m = re.search(r"```(?:python)?\s*(.+?)```", text, re.S)
     code = m.group(1) if m else text
@@ -372,7 +419,12 @@ def _run_python_fn(expect, text):
         return False, f"no def {expect['name']} in the reply"
     payload = json.dumps({"code": code, "name": expect["name"], "cases": expect["cases"]})
     workdir = tempfile.mkdtemp(prefix="jr-python-fn-")
-    argv = (_sandbox_argv(workdir) or []) + [sys.executable, "-c", _PYTHON_FN_RUNNER]
+    sandbox = _sandbox_argv(workdir)
+    if sandbox is None:
+        shutil.rmtree(workdir, ignore_errors=True)
+        raise SandboxUnavailable("no working sandbox (bwrap) on this host; "
+                                 "python_fn cases are not run")
+    argv = sandbox + [sys.executable, "-c", _PYTHON_FN_RUNNER]
     try:
         r = subprocess.run(argv, input=payload, capture_output=True, text=True,
                            timeout=20, cwd=workdir, env={})
@@ -436,7 +488,14 @@ def run_case(target, model, case):
             return "ERROR", str(e)[:200], {"messages": messages, "error": str(e)}
         messages.append(msg)
 
-    ok, why = check(case["expect"], msg)
+    try:
+        ok, why = check(case["expect"], msg)
+    except SandboxUnavailable as e:
+        # No sandbox on this host: the case did not run, so it is an ERROR
+        # (uncounted) like any other case that could not be measured - the
+        # model's code was never spawned, and nothing posts as though it had
+        # been sandboxed.
+        return "ERROR", str(e), {"messages": messages}
     # A model we cut off mid-answer has not been measured, it has been
     # interrupted. That is an ERROR (uncounted), never a FAIL - and under the
     # all-or-nothing rule it stops the model posting at all, which is right:

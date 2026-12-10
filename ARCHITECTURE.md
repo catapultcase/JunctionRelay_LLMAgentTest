@@ -35,7 +35,7 @@ code:
 | `contains_all` / `not_contains` | required strings present / forbidden strings absent |
 | `no_repeat` | no n-gram repeats past a threshold — the looping detector |
 | `ordered_values` | values appear in the required order |
-| `python_fn` | **the model's code is executed in a keyless sandbox** (no network, empty environment) against fixtures |
+| `python_fn` | **the model's code is executed in a keyless sandbox** (no network, empty environment, read-only system paths, no home directories) against fixtures; without a working sandbox the case is ERROR and the code is not run |
 | `json_valid` | the output parses |
 
 `error_is_failure` decides whether a transport error counts against the model
